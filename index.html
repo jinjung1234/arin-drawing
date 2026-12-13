@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>아린이 그림판</title>
+<meta name="claude:search" content="A4 용지 비율에 딱 맞춘 어린이용 그림판입니다. 태블릿에서 손가락이나 펜으로 그리고, 바로 인쇄하거나 A4 크기 PDF로 저장합니다. 큰 색깔 단추와 굵기, 지우개, 되돌리기가 있고 세로·가로 용지를 고를 수 있습니다.">
+<style>
+/*
+VOICE: 아이용, 밝고 단순, 단추가 크다
+IDEA: 책상 위 A4 도화지와 크레파스 상자
+PICTURE: 화면 가운데 하얀 도화지가 주인공
+COLOUR and TYPE: 노란 책상 #ffd84d, 흰 종이, 크레파스 색. Jua 폰트
+LAYOUT: 위 도구줄, 가운데 종이, 오른쪽(세로 화면은 아래) 색 상자
+*/
+:root{color-scheme:light;--desk:#ffd84d;--ink:#2b2118;--btn:#fff;--edge:#e3b92a}
+*{box-sizing:border-box;min-width:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--desk);color:var(--ink);font:17px/1.3 "Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+#app{display:grid;grid-template-rows:auto 1fr;height:100dvh;padding:max(10px,env(safe-area-inset-top)) 10px 10px}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px}
+#bar h1{font-size:24px;margin:0 8px 0 4px;font-weight:400}
+.sp{flex:1}
+button{font:inherit;color:var(--ink);background:var(--btn);border:3px solid var(--edge);border-radius:16px;min-height:52px;min-width:52px;padding:4px 14px;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
+button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.go{background:#1d6fe0;color:#fff;border-color:#1252a8}
+button:disabled{opacity:.4}
+#main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);gap:10px;min-height:0;overflow:hidden}
+#paperbox{position:relative;min-height:0;overflow:hidden}
+#paper{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% - 4px));background:#fff;box-shadow:0 10px 0 rgba(0,0,0,.12),0 2px 14px rgba(0,0,0,.18);border-radius:3px;touch-action:none;display:block}
+#tools{position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,44px);align-content:start;gap:8px;overflow:auto}
+.sw{width:44px;height:44px;border-radius:50%;padding:0;border:4px solid #fff;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.sw.on{border-color:var(--ink);outline:3px solid #fff;outline-offset:-8px}
+.sz{width:44px;height:44px;padding:0;display:grid;place-items:center}
+.sz i{display:block;border-radius:50%;background:var(--ink)}
+.sz.on i{background:#fff}
+#tools hr{grid-column:1/-1;border:0;border-top:3px dashed var(--edge);margin:4px 0;width:100%}
+#tools .wide{grid-column:1/-1}
+.pick{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:3px solid var(--edge);border-radius:16px;min-height:52px;padding:4px 6px 4px 12px}
+.pick input{width:44px;height:40px;border:0;padding:0;background:none}
+@media (orientation:portrait){
+  #main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  #tools{grid-template-columns:none;grid-template-rows:repeat(2,44px);grid-auto-flow:column;grid-auto-columns:44px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+  #tools hr{border-top:0;border-left:3px dashed var(--edge);height:100%;width:0;margin:0 4px;grid-column:auto;grid-row:1/-1}
+  #tools .wide{grid-column:auto;grid-row:span 2;width:auto;min-width:96px}
+}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;place-items:center;z-index:9}
+#modal.show{display:grid}
+#modal div{background:#fff;border-radius:22px;padding:24px;max-width:min(420px,90vw);text-align:center;font-size:20px}
+#modal p{margin:0 0 18px}
+#modal button{margin:0 6px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.show{opacity:1}
+#printimg{display:none}
+@media print{
+  #app,#modal,#toast{display:none!important}
+  html,body{height:auto;overflow:visible;background:#fff}
+  #printimg{display:block;width:100%;height:98vh;object-fit:contain;margin:0 auto;break-inside:avoid}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style id="pagesize">@page{size:A4 portrait;margin:6mm}</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <h1>아린이 그림판</h1>
+    <button id="undo" aria-label="되돌리기">↶ 뒤로</button>
+    <button id="redo" aria-label="다시하기">↷ 앞으로</button>
+    <button id="clear">새 종이</button>
+    <button id="orient">가로 종이로</button>
+    <span class="sp"></span>
+    <button id="print" class="go">🖨 인쇄</button>
+    <button id="pdf" class="go">PDF 저장</button>
+  </div>
+  <div id="main">
+    <div id="paperbox"><canvas id="paper"></canvas></div>
+    <div id="tools"></div>
+  </div>
+</div>
+<div id="modal" role="dialog" aria-modal="true"><div><p id="mtext"></p><button id="mno">아니</button><button id="myes" class="go">응</button></div></div>
+<div id="toast"></div>
+<img id="printimg" alt="">
+<script>
+{
+const COLORS=['#111111','#5f6368','#b0b5ba','#8b0000','#e63b2e','#ff6f61','#ff8a1f','#ffb347','#ffd400','#fff176','#9acd32','#3cb54a','#0f7b3e','#7fe0d0','#1d9bf0','#87cefa','#2b4fd8','#1a237e','#8a3ffc','#c3a3ff','#ff5fa2','#ffb6c1','#d81b60','#8b5a2b','#c68642','#f1c27d','#ffe0bd'];
+const SIZES=[4,10,22,44];
+const KEY='arin-drawing-v1';
+const cv=document.getElementById('paper'),ctx=cv.getContext('2d');
+const box=document.getElementById('paperbox'),tools=document.getElementById('tools');
+let land=false,strokes=[],redo=[],cur=null,color=COLORS[0],size=SIZES[1],eraser=false,penSeen=false,active=null;
+
+/* A4 at 150 dpi */
+function dims(){return land?[1754,1240]:[1240,1754]}
+function fit(){
+  const [w,h]=dims();cv.width=w;cv.height=h;
+  const bw=box.clientWidth-4,bh=box.clientHeight-14,s=Math.min(bw/w,bh/h);
+  cv.style.width=Math.floor(w*s)+'px';cv.style.height=Math.floor(h*s)+'px';
+  redraw();
+}
+/* 부드러운 선: 점과 점 사이의 가운데를 잇는 곡선(2차 베지어) */
+const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+function curve(s,a,c,b,w){
+  ctx.strokeStyle=s.c;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();ctx.moveTo(a[0],a[1]);
+  if(c)ctx.quadraticCurveTo(c[0],c[1],b[0],b[1]);else ctx.lineTo(b[0],b[1]);ctx.stroke();
+}
+function dot(s,p){ctx.fillStyle=s.c;ctx.beginPath();ctx.arc(p[0],p[1],p[2]/2,0,7);ctx.fill()}
+/* i번째 점이 들어왔을 때 그릴 조각 */
+function piece(s,i){const p=s.p;
+  if(i===1)curve(s,p[0],null,mid(p[0],p[1]),p[0][2]);
+  else curve(s,mid(p[i-2],p[i-1]),p[i-1],mid(p[i-1],p[i]),p[i-1][2]);
+}
+function tail(s){const p=s.p,n=p.length;if(n>1)curve(s,mid(p[n-2],p[n-1]),null,p[n-1],p[n-1][2])}
+function drawStroke(s){dot(s,s.p[0]);for(let i=1;i<s.p.length;i++)piece(s,i);tail(s)}
+function redraw(){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  for(const s of strokes)drawStroke(s);
+  document.getElementById('undo').disabled=!strokes.length;
+  document.getElementById('redo').disabled=!redo.length;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({land,strokes}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.strokes)){land=!!d.land;strokes=d.strokes}}catch(e){}}
+
+function pt(e){
+  const r=cv.getBoundingClientRect(),k=cv.width/r.width;
+  const pr=e.pointerType==='pen'?(e.pressure||.5):.5;
+  const w=size*(e.pointerType==='pen'?(.35+pr*1.3):1)*(eraser?2:1);
+  return [Math.round((e.clientX-r.left)*k*10)/10,Math.round((e.clientY-r.top)*k*10)/10,Math.round(w*10)/10];
+}
+cv.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='pen')penSeen=true;
+  if(penSeen&&e.pointerType==='touch')return; /* 펜을 쓰면 손바닥 터치는 무시 */
+  if(active!==null)return;
+  active=e.pointerId;try{cv.setPointerCapture(e.pointerId)}catch(err){}
+  cur={c:eraser?'#ffffff':color,p:[pt(e)]};dot(cur,cur.p[0]);e.preventDefault();
+});
+cv.addEventListener('pointermove',e=>{
+  if(e.pointerId!==active||!cur)return;
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  for(const ev of (evs.length?evs:[e])){const r=pt(ev),l=cur.p[cur.p.length-1];
+    /* 손떨림 줄이기: 새 점을 앞 점 쪽으로 조금 당기고, 굵기도 천천히 변하게 */
+    const p=[l[0]+(r[0]-l[0])*.55,l[1]+(r[1]-l[1])*.55,l[2]*.75+r[2]*.25].map(v=>Math.round(v*10)/10);
+    if(Math.abs(p[0]-l[0])+Math.abs(p[1]-l[1])<2)continue;cur.p.push(p);piece(cur,cur.p.length-1)}
+  e.preventDefault();
+});
+function end(e){
+  if(e.pointerId!==active)return;active=null;
+  if(cur){const r=pt(e);cur.p.push([r[0],r[1],cur.p[cur.p.length-1][2]]);strokes.push(cur);redo=[];cur=null;redraw();save()}
+}
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+document.addEventListener('touchmove',e=>{if(e.target===cv)e.preventDefault()},{passive:false});
+
+/* tools */
+tools.innerHTML=COLORS.map(c=>`<button class="sw" data-c="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join('')
+ +'<hr>'+SIZES.map(s=>`<button class="sz" data-s="${s}" aria-label="굵기 ${s}"><i style="width:${Math.min(40,s*.8+4)}px;height:${Math.min(40,s*.8+4)}px"></i></button>`).join('')
+ +'<hr><label class="wide pick">다른 색<input type="color" id="pick" value="#00a3a3"></label><button class="wide" id="eraser">지우개</button>';
+function mark(){
+  for(const b of tools.querySelectorAll('.sw'))b.classList.toggle('on',!eraser&&b.dataset.c===color);
+  for(const b of tools.querySelectorAll('.sz'))b.classList.toggle('on',+b.dataset.s===size);
+  document.getElementById('eraser').classList.toggle('on',eraser);
+}
+tools.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.c){color=b.dataset.c;eraser=false}
+  else if(b.dataset.s){size=+b.dataset.s}
+  else if(b.id==='eraser'){eraser=!eraser}
+  mark();
+});
+document.getElementById('pick').addEventListener('input',e=>{color=e.target.value;eraser=false;mark()});
+
+/* dialogs */
+const modal=document.getElementById('modal');let onYes=null;
+function ask(t,f){document.getElementById('mtext').textContent=t;onYes=f;modal.classList.add('show')}
+document.getElementById('mno').onclick=()=>modal.classList.remove('show');
+document.getElementById('myes').onclick=()=>{modal.classList.remove('show');onYes&&onYes()};
+let tt;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2600)}
+
+document.getElementById('undo').onclick=()=>{if(strokes.length){redo.push(strokes.pop());redraw();save()}};
+document.getElementById('redo').onclick=()=>{if(redo.length){strokes.push(redo.pop());redraw();save()}};
+document.getElementById('clear').onclick=()=>{if(!strokes.length)return;ask('그림을 다 지우고 새 종이를 꺼낼까?',()=>{strokes=[];redo=[];redraw();save()})};
+const ob=document.getElementById('orient');
+function setOrient(){ob.textContent=land?'세로 종이로':'가로 종이로';
+  document.getElementById('pagesize').textContent=`@page{size:A4 ${land?'landscape':'portrait'};margin:6mm}`;fit()}
+ob.onclick=()=>{const go=()=>{land=!land;strokes=[];redo=[];setOrient();save()};
+  strokes.length?ask('종이를 바꾸면 지금 그림이 지워져. 바꿀까?',go):go()};
+
+/* print: 브라우저 인쇄 창, A4 한 장 */
+document.getElementById('print').onclick=()=>{
+  const img=document.getElementById('printimg');img.src=cv.toDataURL('image/png');
+  const t0=Date.now();
+  img.decode().catch(()=>{}).then(()=>{
+    try{window.print()}catch(e){}
+    if(Date.now()-t0<300&&window.claude)toast('여기선 인쇄 창이 안 열려요. PDF 저장을 눌러 주세요');
+  });
+};
+
+/* PDF: A4 한 장에 그림을 꽉 채움 */
+function makePdf(){
+  const W=land?841.89:595.28,H=land?595.28:841.89;
+  const b64=cv.toDataURL('image/jpeg',.92).split(',')[1],bin=atob(b64),jpg=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)jpg[i]=bin.charCodeAt(i);
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);len+=u.length};
+  const obj=(n,s)=>{offs[n]=len;add(`${n} 0 obj\n${s}\nendobj\n`)};
+  add('%PDF-1.4\n%\xE2\xE3\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+  const cs=`q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+  obj(4,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  offs[5]=len;add(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
+  add(jpg);add('\nendstream\nendobj\n');
+  const x=len;let xr='xref\n0 6\n0000000000 65535 f \n';
+  for(let i=1;i<=5;i++)xr+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  add(xr+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`}
+document.getElementById('pdf').onclick=async()=>{
+  const blob=makePdf(),name=`아린그림_${stamp()}.pdf`;
+  let dl=null;
+  if(window.claude&&window.claude.use){try{dl=await window.claude.use('downloads')}catch(e){}}
+  if(dl){try{await dl.save({filename:name,data:blob});toast('PDF를 저장했어요. 열어서 인쇄하면 A4에 딱 맞아요')}catch(e){toast('저장이 취소됐어요')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('PDF를 저장했어요');
+};
+
+load();mark();setOrient();
+new ResizeObserver(()=>fit()).observe(box);
+}
+</script>
+</body>
+</html>
