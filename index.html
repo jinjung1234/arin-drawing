@@ -62,6 +62,13 @@ button:disabled{opacity:.4}
 </style>
 <style id="pagesize">@page{size:A4 portrait;margin:6mm}</style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffd84d">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="그림판">
 </head>
 <body>
 <div id="app">
@@ -229,6 +236,7 @@ document.getElementById('pdf').onclick=async()=>{
 };
 
 load();mark();setOrient();
+if(location.protocol==='https:'&&'serviceWorker' in navigator&&!window.claude){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 new ResizeObserver(()=>fit()).observe(box);
 }
 </script>
